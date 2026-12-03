@@ -16,7 +16,7 @@ A phone gym logbook for a Push / Pull / Legs split run twice a week. It installs
 - Notes per exercise (seat height, grip, form cues)
 - History and Plan views
 - Backup and Restore: save everything to a file, load it on a new phone
-- Send a copy to Claude (optional, v2.5.0): after every save the phone sends a copy of its data to a small private server (`worker/`) so Claude can read training without a backup file. Off until a sync code is pasted in the Plan tab. The phone stays the master.
+- Send a copy to Claude (optional, v2.5.0): after every save the phone sends a copy of its data to a small private server (`worker/`) so Claude can read training without a backup file. Off until a sync code is pasted in the Plan tab. The phone stays the master. Since v2.9.0 it also sends on every open, and Today warns when the copy is off or older than 2 days.
 - Program file: the whole exercise program is `program.json`. When a new version is published the app shows what would change and applies it only when you tap. Logged history is never touched.
 
 ## Muscle headings (v2.8.0)

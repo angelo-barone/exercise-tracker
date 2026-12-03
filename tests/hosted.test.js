@@ -242,6 +242,7 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
   await Promise.all([pM.waitForNavigation(), pM.click('#restoreYes')]);
   await pick(pM, 'minto'); await settle(pM);
   ok('M: with no code nothing is ever sent', hits === 0 && !latest());
+  ok('M: Today warns that the copy to Claude is off (2.9.0)', (await pM.isVisible('#syncBanner')) && (await pM.textContent('#syncBanner')).includes('off'));
   await pM.click('#nav button[data-tab="plan"]');
   ok('M: Plan shows the sync block, off', (await pM.textContent('#syncStatus')).startsWith('Off'));
   await pM.fill('#syncCodeIn', 'not a code'); await pM.click('#syncSave');
@@ -250,10 +251,23 @@ const sleep = ms => new Promise(r=>setTimeout(r,ms));
   await pM.fill('#syncCodeIn', 'http://localhost:' + WP + '#' + WKEY); await pM.click('#syncSave');
   ok('M: first copy arrives after saving the code', await until(() => latest()));
   let L = latest();
-  ok('M: the copy is exactly the phone data (14 workouts)', L && JSON.stringify(L.data.sessions) === JSON.stringify(real.sessions) && JSON.stringify(L.data.notes) === JSON.stringify(real.notes) && L.appVersion === '2.8.0', L ? Object.keys(L.data.sessions).length + ' sessions' : 'none');
+  ok('M: the copy is exactly the phone data (14 workouts)', L && JSON.stringify(L.data.sessions) === JSON.stringify(real.sessions) && JSON.stringify(L.data.notes) === JSON.stringify(real.notes) && L.appVersion === (fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').match(/APP_VERSION = "([^"]+)"/) || [])[1], L ? Object.keys(L.data.sessions).length + ' sessions' : 'none');
   await pM.waitForSelector('#syncOff');
   ok('M: status says last sent, with Send now and Turn off', (await pM.textContent('#syncStatus')).includes('Last sent: just now') && (await pM.isVisible('#syncNow')));
   ok('M: the key is kept on the phone only, never in the page file', !fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').includes(WKEY) && !/workers\.dev/.test(fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8')));
+
+  // 2.9.0: a copy goes out on every open, with no save
+  const firstAt = latest().receivedAt; await sleep(1100);
+  await pM.reload(); await pick(pM, 'minto');
+  ok('M: opening the app sends a fresh copy without logging anything (2.9.0)', await until(() => latest() && latest().receivedAt !== firstAt));
+  ok('M: no warning on Today while the copy is fresh (2.9.0)', !(await pM.isVisible('#syncBanner')));
+  // 2.9.0: an old last send shows a warning, and tapping it sends
+  await pM.evaluate(() => localStorage.setItem('pplx2:syncLast', new Date(Date.now() - 3 * 86400000).toISOString()));
+  await pM.evaluate(() => syncBannerShow());
+  ok('M: Today warns when nothing went out for over 2 days (2.9.0)', (await pM.isVisible('#syncBanner')) && (await pM.textContent('#syncBanner')).includes('Not sent to Claude since'));
+  const before29 = latest().receivedAt; await sleep(1100);
+  await pM.click('#syncBanner');
+  ok('M: tapping the warning sends now and clears it (2.9.0)', (await until(() => latest().receivedAt !== before29)) && await pM.waitForFunction(() => document.getElementById('syncBanner').hidden, null, { timeout: 8000 }).then(() => true, () => false));
 
   // log a set: a new copy follows by itself
   await pM.click('#nav button[data-tab="today"]');
