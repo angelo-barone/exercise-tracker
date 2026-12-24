@@ -95,6 +95,7 @@ class FakeKV {
   ok('setup: the new write key sends', r.status === 200);
   r = await w4('GET', '/data', wk);
   ok('setup: the write key cannot read', r.status === 401);
+  const readKey = j.readKey;
   r = await w4('GET', '/status', j.readKey);
   const st = await r.json();
   ok('setup: the new read key reads', r.status === 200 && st.summary.sessions === nSessions);
@@ -102,6 +103,35 @@ class FakeKV {
   ok('setup: the read key cannot send', r.status === 401);
   r = await worker.fetch(new Request('https://w.example/setup'), env);
   ok('setup: closed when keys are set as secrets', r.status === 410);
+
+  // the Hub's private connector (2.10.0)
+  const w5 = (method, url, key, body) => worker.fetch(new Request(url, { method, headers: Object.assign({ 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, key ? { Authorization: 'Bearer ' + key } : {}), body: body ? JSON.stringify(body) : undefined }), env4);
+  const B = 'https://logbook-sync.example.workers.dev';
+  r = await w5('POST', B + '/hublink', readKey);
+  ok('hub: the read key cannot ask for the hub link', r.status === 401);
+  r = await w5('POST', B + '/mcp/', '', { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  ok('hub: before a link exists the address is 404, also with an empty key', r.status === 404);
+  r = await w5('POST', B + '/hublink', wk); const link = (await r.json()).url;
+  const link2 = (await (await w5('POST', B + '/hublink', wk)).json()).url;
+  ok('hub: the phone gets a private link, the same one each time', /\/mcp\/[A-Za-z0-9_-]{40,}$/.test(link) && link === link2 && !link.includes(wk) && !link.includes(readKey));
+  r = await w5('POST', link + 'x', '', { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  ok('hub: a wrong link is 404', r.status === 404);
+  r = await w5('POST', link, '', { jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } });
+  j = await r.json();
+  ok('hub: initialize answers with the asked version', r.status === 200 && j.id === 0 && j.result.protocolVersion === '2025-06-18' && !!j.result.capabilities.tools);
+  r = await w5('POST', link, '', { jsonrpc: '2.0', method: 'notifications/initialized' });
+  ok('hub: a notification is accepted with no body', r.status === 202 && (await r.text()) === '');
+  j = await (await w5('POST', link, '', { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
+  ok('hub: one tool, read only', j.result.tools.length === 1 && j.result.tools[0].name === 'get_workouts' && j.result.tools[0].annotations.readOnlyHint === true);
+  ok('hub: GET is refused politely', (await w5('GET', link)).status === 405);
+  ok('hub: broken JSON is an error, not a crash', (await worker.fetch(new Request(link, { method: 'POST', body: '{no' }), env4)).status === 400);
+  ok('hub: an unknown tool is an error', !!(await (await w5('POST', link, '', { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'delete_all' } })).json()).error);
+  const putsBefore = env4.LOGBOOK.puts;
+  j = await (await w5('POST', link, '', { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_workouts', arguments: {} } })).json();
+  const sum = JSON.parse(j.result.content[0].text);
+  ok('hub: the tool returns a summary and writes nothing', sum.v === 1 && sum.ses.length > 0 && !('data' in sum) && env4.LOGBOOK.puts === putsBefore);
+  const py = require('child_process').spawnSync(process.platform === 'win32' ? 'python' : 'python3', [path.join(__dirname, '..', 'tools', 'hub_gym.py')], { input: JSON.stringify(await (await w5('GET', B + '/data', readKey)).json()), encoding: 'utf8' });
+  ok('hub: same numbers as tools/hub_gym.py', JSON.stringify(JSON.parse(py.stdout)) === JSON.stringify(sum), sum.ses.length + ' workouts, ' + sum.prs.length + ' lifts');
 
   console.log(results.map(x => x.join('  ')).join('\n'));
   console.log(results.filter(x => x[0] === 'FAIL').length + ' failed of ' + results.length);

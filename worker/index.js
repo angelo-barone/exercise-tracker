@@ -16,6 +16,11 @@
    POST /sync    Authorization: Bearer <write key>   body: the app's backup format
    GET  /data    Authorization: Bearer <read key>    returns the latest copy
    GET  /status  Authorization: Bearer <read key>    returns counts and times only
+   POST /hublink Authorization: Bearer <write key>   returns the private address for the Hub's connector
+   POST /mcp/<hub key>                               that address: a read only connector (MCP) with one
+                                                     tool, get_workouts, that returns a short summary
+   The hub key is a third random key, made the first time /hublink is asked and kept in KV under
+   "hub". Deleting that entry turns the old address off; the next /hublink makes a new one.
 */
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -80,6 +85,68 @@ function summary(rec) {
   };
 }
 
+/* The short summary the Hub draws from. Same shape and numbers as tools/hub_gym.py. */
+const NAMES = { p_chestpress: "Chest press", p_shoulder: "Shoulder press", p_incline: "Incline bench press",
+  pl_pulldown: "Lat pulldown", pl_row: "Seated row", pl_curl: "Bicep curl", pl_hammer: "Hammer curl",
+  pl_reardelt: "Rear delt", lg_press: "Leg press", lg_calf: "Calf raise", lg_legcurl: "Leg curl", lg_legext: "Leg extension" };
+function num(x) {
+  if (x === null || x === undefined || (typeof x === "string" && !x.trim())) return null;
+  const n = Number(x);
+  return Number.isFinite(n) ? n : null;
+}
+function roundEven(x) { const f = Math.floor(x); return x - f === 0.5 ? f + (f % 2) : Math.round(x); }
+function gymSummary(rec) {
+  const d = rec.data || {}, custom = d.custom || {}, sessions = d.sessions || {}, ses = [], best = new Map();
+  for (const key of Object.keys(sessions).sort()) {
+    const s = sessions[key] || {};
+    let vol = 0, n = 0;
+    for (const [ex, sets] of Object.entries(s.log || {})) for (const st of sets || []) {
+      if (!st || typeof st !== "object") continue;
+      const r = num(st.reps), w = num(st.weight);
+      if (r === null || w === null) continue;
+      n++; vol += r * w;
+      const raw = NAMES[ex] || (custom[ex] || {}).name || (s.names || {})[ex] || ex;
+      const nm = String(raw).replace(/[-:]/g, " ").trim().split(/\s+/).join(" ");
+      if (w > (best.has(nm) ? best.get(nm) : -1)) best.set(nm, w);
+    }
+    if (n) ses.push([s.date || key.slice(0, 10), s.day || "", s.gym || "", roundEven(vol), n]);
+  }
+  const prs = [...best].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 10);
+  return { v: 1, receivedAt: rec.receivedAt, appVersion: rec.appVersion, ses, prs };
+}
+
+/* A minimal read only MCP server (streamable HTTP, plain JSON answers, nothing kept between calls). */
+const MCP_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+const TOOL = {
+  name: "get_workouts", title: "Get workouts",
+  description: "Angelo's gym workouts from the Logbook app, as a short summary. ses rows are [date, day, gym, volume in pounds, sets]; prs rows are [lift, heaviest pounds]; receivedAt is when the phone last sent a copy. Read only.",
+  inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+};
+async function mcp(request, env) {
+  const send = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  if (request.method !== "POST") return new Response(null, { status: 405, headers: { "Allow": "POST" } });
+  let m;
+  try { m = JSON.parse(await request.text()); } catch (e) { return send(400, { jsonrpc: "2.0", id: null, error: { code: -32700, message: "not JSON" } }); }
+  if (!m || typeof m !== "object" || Array.isArray(m) || typeof m.method !== "string") return send(400, { jsonrpc: "2.0", id: null, error: { code: -32600, message: "one request at a time" } });
+  if (m.id === undefined || m.id === null) return send(202); // a notification needs no answer
+  const good = result => send(200, { jsonrpc: "2.0", id: m.id, result });
+  const p = m.params || {};
+  if (m.method === "initialize") return good({
+    protocolVersion: MCP_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : MCP_VERSIONS[0],
+    capabilities: { tools: {} }, serverInfo: { name: "logbook", title: "Logbook", version: "1.0.0" }
+  });
+  if (m.method === "ping") return good({});
+  if (m.method === "tools/list") return good({ tools: [TOOL] });
+  if (m.method === "tools/call") {
+    if (p.name !== TOOL.name) return send(200, { jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "no such tool" } });
+    const rec = await env.LOGBOOK.get("latest", "json");
+    if (!rec) return good({ content: [{ type: "text", text: "Nothing has been sent from the phone yet." }], isError: true });
+    return good({ content: [{ type: "text", text: JSON.stringify(gymSummary(rec)) }] });
+  }
+  return send(200, { jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "not supported" } });
+}
+
 function check(body) {
   if (!body || typeof body !== "object") return "Body is not an object.";
   if (body.app !== "pplx2-logbook") return "Not a Logbook payload.";
@@ -138,6 +205,18 @@ export default {
       }
       await env.LOGBOOK.put("latest", JSON.stringify(rec));
       return reply(env, 200, { ok: true, receivedAt: rec.receivedAt, keptPrevious: kept, summary: summary(rec) });
+    }
+
+    if (request.method === "POST" && url.pathname === "/hublink") {
+      if (!sameSecret(bearer(request), (await getKeys(env)).write)) return reply(env, 401, { ok: false, error: "unauthorized" });
+      let hub = await env.LOGBOOK.get("hub");
+      if (!hub) { hub = randomKey(); await env.LOGBOOK.put("hub", hub); }
+      return reply(env, 200, { ok: true, url: url.origin + "/mcp/" + hub });
+    }
+
+    if (url.pathname.startsWith("/mcp/")) {
+      if (sameSecret(url.pathname.slice(5), await env.LOGBOOK.get("hub"))) return mcp(request, env);
+      return reply(env, 404, { ok: false, error: "not found" });
     }
 
     if (request.method === "GET" && (url.pathname === "/data" || url.pathname === "/status")) {

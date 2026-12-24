@@ -17,6 +17,8 @@ A phone gym logbook for a Push / Pull / Legs split run twice a week. It installs
 - History and Plan views
 - Backup and Restore: save everything to a file, load it on a new phone
 - Send a copy to Claude (optional, v2.5.0): after every save the phone sends a copy of its data to a small private server (`worker/`) so Claude can read training without a backup file. Off until a sync code is pasted in the Plan tab. The phone stays the master. Since v2.9.0 it also sends on every open, and Today warns when the copy is off or older than 2 days.
+- Finish workout (v2.10.0): once a set is logged, a button under the exercise list closes the workout. It sends the newest copy straight away and says whether it arrived. With no signal it says so and sends by itself later. Sessions keep the same shape as before.
+- Hub link (v2.10.0): Plan, "Copy hub link" gives a private address on the same server. Added once as a custom connector in claude.ai, it lets the Hub page read a short workout summary by itself. Read only, and no key is in any page.
 - Program file: the whole exercise program is `program.json`. When a new version is published the app shows what would change and applies it only when you tap. Logged history is never touched.
 
 ## Muscle headings (v2.8.0)
@@ -44,7 +46,7 @@ Data is on the phone only. Use **Plan, Your data, Back up now** regularly and ke
 
 ## Tests
 
-`tests/hosted.test.js` (67 checks): install files, restore, backup round trip, offline use, storage failures, exercise editing, drop sets, the Other gym, and the send-a-copy feature (run against the real Worker code with a stand-in store). `tests/worker.test.js` (29 checks): the Worker alone, keys, the one time setup, size limit, wipe protection. `tests/program.test.js` (56 checks): program updates, rename, add, remove, reorder, broken files, offline, the Full Body list and warm-up change.
+`tests/hosted.test.js` (67 checks): install files, restore, backup round trip, offline use, storage failures, exercise editing, drop sets, the Other gym, and the send-a-copy feature (run against the real Worker code with a stand-in store). `tests/worker.test.js` (41 checks): the Worker alone, keys, the one time setup, size limit, wipe protection, the hub connector and its numbers against `tools/hub_gym.py`. `tests/finish.test.js` (18 checks): the Finish workout button and the hub link, against the real Worker code. `tests/program.test.js` (56 checks): program updates, rename, add, remove, reorder, broken files, offline, the Full Body list and warm-up change.
 
 `tests/muscle.test.js` (39 checks): muscle headings on Today, Plan and the add form, refused muscle names, program version 6 applied to the fake data, then version 7 (Ab Crunch removed, history untouched). `tests/program-v6.json` and `tests/program-v7.json` are frozen copies.
 
@@ -58,6 +60,7 @@ SITE=. NODE_PATH=$(npm root -g) node tests/program.test.js
 SITE=. NODE_PATH=$(npm root -g) node tests/groups.test.js
 SITE=. NODE_PATH=$(npm root -g) node tests/body.test.js
 SITE=. NODE_PATH=$(npm root -g) node tests/muscle.test.js
+SITE=. NODE_PATH=$(npm root -g) node tests/finish.test.js
 node tests/worker.test.js
 ```
 

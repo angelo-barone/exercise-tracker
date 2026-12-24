@@ -139,6 +139,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .btnrow button { padding:8px 14px; border-radius:6px; font-size:13.5px; font-weight:500; }
 .btnrow .save { background:var(--accent); color:var(--on-accent); font-weight:600; }
 .btnrow .save:disabled { background:var(--surface-2); color:var(--faint); cursor:not-allowed; }
+.finish { margin:14px 0 4px; }
+.finish button { width:100%; min-height:52px; border-radius:var(--r); font-size:16px; font-weight:650; background:var(--accent); color:var(--on-accent); }
+.finish .plate { margin-top:0; font-size:14px; }
+.finish .plate b { color:var(--text); }
+.finish .plate button { width:auto; min-height:40px; padding:0 14px; margin-top:8px; font-size:14px; }
 .btnrow .cancel { border:1px solid var(--line-strong); color:var(--dim); }
 
 /* ---------- progression line ---------- */
@@ -346,6 +351,7 @@ table.ref td.w { text-align:right; white-space:nowrap; color:var(--dim); font-va
     <button type="button" class="banner progbanner syncbanner" id="syncBanner" hidden></button>
     <div class="banner" id="restBanner" hidden></div>
     <div class="exlist" id="exlist"></div>
+    <div class="finish" id="finish" aria-live="polite" hidden></div>
     <div id="extras"></div>
   </main>
 
@@ -1520,6 +1526,8 @@ function render() {
     list.appendChild(e);
   }
 
+  finishShow();
+
   const extras = el("extras");
   extras.innerHTML = "";
   if (state.day === "fullbody") return;
@@ -2432,7 +2440,7 @@ function bodyWire() {
    phone's own storage, under one key, so nothing depends on Claude or a login.
    Backup and Restore (Plan tab) protect against a reset or deleted app. */
 
-const APP_VERSION = "2.9.0";
+const APP_VERSION = "2.10.0";
 const STORE_KEY = "pplx2:data:v1";
 
 const localDb = (function () {
@@ -2714,6 +2722,62 @@ function syncShowStatus() {
   const e = document.getElementById("syncStatus");
   if (e) e.textContent = syncStatusText();
   syncBannerShow();
+  try { finishShow(); } catch (x) {}
+}
+
+/* ===================== FINISH WORKOUT (2.10.0) =====================
+   Every logged set is already saved and sent on its own. This button closes the
+   workout: it sends the newest copy straight away and says whether it arrived.
+   What it remembers (which workout, how many sets, when) stays in this phone's own
+   notes, so sessions keep exactly the shape they always had. */
+
+const FINISHED = "pplx2:finished";
+let finishing = false;
+function finishedRead() { try { return JSON.parse(localStorage.getItem(FINISHED) || "null"); } catch (e) { return null; } }
+function setsNow() {
+  return Object.keys(state.session).reduce((n, id) => n + (state.session[id] || []).filter(Boolean).length, 0);
+}
+function finishState() {
+  const n = setsNow(), f = finishedRead();
+  if (!n) return "none";
+  if (finishing) return "sending";
+  if (!f || f.sid !== sessionId(state.date, state.day) || f.sets !== n) return "open";
+  if (!syncConfig()) return "off";
+  let last = null; try { last = localStorage.getItem(SYNC_LAST); } catch (e) {}
+  return last && last >= f.at ? "sent" : "waiting";
+}
+function finishShow() {
+  const box = el("finish"); if (!box) return;
+  const s = finishState(), n = setsNow(), sets = n + (n === 1 ? " set" : " sets");
+  box.hidden = s === "none"; box.innerHTML = "";
+  if (s === "none") return;
+  const btn = (text, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.addEventListener("click", fn); return b; };
+  if (s === "open" || s === "sending") {
+    const b = btn(s === "open" ? "Finish workout" : "Sending to your hub", finishWorkout);
+    b.id = "finishBtn"; b.disabled = s === "sending"; box.appendChild(b); return;
+  }
+  const p = document.createElement("div"); p.className = "plate";
+  p.innerHTML = s === "sent" ? "<b>Workout finished and sent to your hub.</b> " + sets + "."
+    : s === "off" ? "<b>Workout finished and saved on this phone.</b> " + sets + ". Your hub can't see it because the copy to Claude is off."
+    : "<b>Workout finished and saved on this phone.</b> " + sets + ". It has not reached your hub yet. It tries again by itself when there is signal.";
+  if (s === "off") p.appendChild(btn("Turn it on in Plan", () => el("nav").querySelector('button[data-tab="plan"]').click()));
+  if (s === "waiting") p.appendChild(btn("Try now", finishWorkout));
+  box.appendChild(p);
+}
+async function finishWorkout() {
+  if (finishing) return;
+  const sid = sessionId(state.date, state.day), sets = setsNow();
+  const wait = async (busy, ms) => { for (let t = 0; busy() && t < ms; t += 100) await new Promise(r => setTimeout(r, 100)); };
+  finishing = true; stopRest(); finishShow();
+  try {
+    flush();
+    await wait(() => Object.keys(state.outbox).length > 0, 5000); // the last set must be saved before the copy is made
+    await wait(() => syncBusy, 21000);                            // and an older copy still on its way does not count
+    localStorage.setItem(FINISHED, JSON.stringify({ sid: sid, sets: sets, at: new Date().toISOString() }));
+    clearTimeout(syncTimer);
+    await syncPush(true);
+  } catch (e) { note("Could not finish the workout: " + ((e && e.message) || e) + ". Your sets are saved."); }
+  finishing = false; finishShow();
 }
 /* Today shows a warning when the copy to Claude is off or has not gone out for 2 days,
    so a silent break can't last for weeks again (2.9.0). */
@@ -2740,6 +2804,25 @@ function syncBannerShow() {
 window.addEventListener("online", () => { try { syncSchedule(2000); } catch (e) {} });
 document.addEventListener("visibilitychange", () => { try { if (document.visibilityState === "visible") syncSchedule(2000); } catch (e) {} });
 
+/* The private address the hub reads workouts from, asked for with the phone's own key.
+   It goes in claude.ai under Connectors, once. It can only read a short summary. */
+async function hubLink(box) {
+  let out = document.getElementById("hubLinkOut");
+  if (!out) { out = document.createElement("div"); out.id = "hubLinkOut"; out.className = "hint"; out.style.marginTop = "8px"; box.appendChild(out); }
+  out.textContent = "Asking for the link";
+  const cfg = syncConfig(); let url = "";
+  try {
+    const r = await fetch(cfg.url + "/hublink", { method: "POST", headers: { "Authorization": "Bearer " + cfg.key } });
+    if (r.ok) url = (await r.json()).url || "";
+    else { out.textContent = r.status === 404 ? "The server needs its update first." : "The server said no (" + r.status + ")."; return; }
+  } catch (e) { out.textContent = "Could not connect. Try again with signal."; return; }
+  const inp = document.createElement("input");
+  inp.type = "text"; inp.readOnly = true; inp.className = "textin"; inp.id = "hubLinkUrl"; inp.value = url; inp.setAttribute("aria-label", "Hub link");
+  let copied = false; try { await navigator.clipboard.writeText(url); copied = true; } catch (e) {}
+  out.textContent = (copied ? "Copied. " : "Press and hold to copy. ") + "Keep it private: anyone with it can read your workouts. Paste it in claude.ai, Customize, Connectors, Add custom connector, with the name Logbook.";
+  out.appendChild(inp);
+}
+
 function syncBlockEl() {
   const box = document.createElement("div");
   box.className = "plate"; box.id = "syncBlock";
@@ -2759,7 +2842,10 @@ function syncBlockEl() {
     const off = document.createElement("button");
     off.type = "button"; off.className = "cancel"; off.id = "syncOff"; off.textContent = "Turn off";
     off.addEventListener("click", () => { [SYNC_CODE, SYNC_LAST, SYNC_ERR].forEach(k => syncSet(k, "")); syncSentBody = ""; clearTimeout(syncTimer); renderPlan(); });
-    row.append(now, off);
+    const hub = document.createElement("button");
+    hub.type = "button"; hub.className = "cancel"; hub.id = "hubLink"; hub.textContent = "Copy hub link";
+    hub.addEventListener("click", () => hubLink(box));
+    row.append(now, hub, off);
   } else {
     const inp = document.createElement("input");
     inp.type = "text"; inp.id = "syncCodeIn"; inp.className = "textin"; inp.placeholder = "Paste the sync code";
