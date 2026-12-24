@@ -17,8 +17,9 @@
    GET  /data    Authorization: Bearer <read key>    returns the latest copy
    GET  /status  Authorization: Bearer <read key>    returns counts and times only
    POST /hublink Authorization: Bearer <write key>   returns the private address for the Hub's connector
-   POST /mcp/<hub key>                               that address: a read only connector (MCP) with one
-                                                     tool, get_workouts, that returns a short summary
+   POST /mcp/<hub key>                               that address: a read only connector (MCP) with two
+                                                     tools: get_workouts, a short summary, and
+                                                     get_program, the exercises as they are on the phone
    The hub key is a third random key, made the first time /hublink is asked and kept in KV under
    "hub". Deleting that entry turns the old address off; the next /hublink makes a new one.
 */
@@ -115,14 +116,38 @@ function gymSummary(rec) {
   return { v: 1, receivedAt: rec.receivedAt, appVersion: rec.appVersion, ses, prs };
 }
 
+/* The exercise program as it is on the phone, his own edits included. Only the fields named here
+   ever leave: no exercise notes, no body weight, no food, no workouts. */
+const DAY_ORDER = ["push", "pull", "legs"];
+function gymProgram(rec) {
+  const custom = (rec.data || {}).custom || {};
+  const text = x => (typeof x === "string" ? x : "");
+  const place = d => { const i = DAY_ORDER.indexOf(d); return i < 0 ? DAY_ORDER.length : i; };
+  const order = c => { const n = num(c.order); return n === null ? 5000 : n; };
+  const exercises = Object.keys(custom).filter(id => custom[id] && typeof custom[id] === "object")
+    .sort((a, b) => place(custom[a].day) - place(custom[b].day) || order(custom[a]) - order(custom[b]) || (a < b ? -1 : 1))
+    .map(id => {
+      const c = custom[id];
+      const e = { id, name: text(c.name), day: text(c.day), gym: text(c.gym) || "both", muscle: text(c.muscle),
+        sets: num(c.sets), lo: num(c.lo), hi: num(c.hi), rest: num(c.rest), warmup: num(c.warmup) || 0,
+        load: text(c.load), gear: text(c.gear), cue: text(c.cue) };
+      if (c.grp) { e.group = text(c.grp); e.groupName = text(c.gname); e.groupRank = num(c.rank); }
+      if (num(c.fb) !== null) e.fullBody = num(c.fb);
+      return e;
+    });
+  return { v: 1, receivedAt: rec.receivedAt, appVersion: rec.appVersion, count: exercises.length, exercises };
+}
+
 /* A minimal read only MCP server (streamable HTTP, plain JSON answers, nothing kept between calls). */
 const MCP_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-const TOOL = {
-  name: "get_workouts", title: "Get workouts",
-  description: "Angelo's gym workouts from the Logbook app, as a short summary. ses rows are [date, day, gym, volume in pounds, sets]; prs rows are [lift, heaviest pounds]; receivedAt is when the phone last sent a copy. Read only.",
-  inputSchema: { type: "object", properties: {}, additionalProperties: false },
-  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
-};
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const NO_INPUT = { type: "object", properties: {}, additionalProperties: false };
+const TOOLS = [
+  { name: "get_workouts", title: "Get workouts", run: gymSummary,
+    description: "Angelo's gym workouts from the Logbook app, as a short summary. ses rows are [date, day, gym, volume in pounds, sets]; prs rows are [lift, heaviest pounds]; receivedAt is when the phone last sent a copy. Read only." },
+  { name: "get_program", title: "Get gym program", run: gymProgram,
+    description: "Angelo's gym program exactly as it is on the phone now, own edits included. One entry per exercise, in the app's order: day, gym, muscle, sets, lo to hi reps, rest in seconds, warm up sets, equipment and tip. Machines for the same exercise share group (groupRank 1 is best); fullBody is the place on the Full Body day. receivedAt is when the phone last sent a copy. No notes, body weight or food. Read only." }
+];
 async function mcp(request, env) {
   const send = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { "Allow": "POST" } });
@@ -134,15 +159,16 @@ async function mcp(request, env) {
   const p = m.params || {};
   if (m.method === "initialize") return good({
     protocolVersion: MCP_VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : MCP_VERSIONS[0],
-    capabilities: { tools: {} }, serverInfo: { name: "logbook", title: "Logbook", version: "1.0.0" }
+    capabilities: { tools: {} }, serverInfo: { name: "logbook", title: "Logbook", version: "1.1.0" }
   });
   if (m.method === "ping") return good({});
-  if (m.method === "tools/list") return good({ tools: [TOOL] });
+  if (m.method === "tools/list") return good({ tools: TOOLS.map(t => ({ name: t.name, title: t.title, description: t.description, inputSchema: NO_INPUT, annotations: READ_ONLY })) });
   if (m.method === "tools/call") {
-    if (p.name !== TOOL.name) return send(200, { jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "no such tool" } });
+    const tool = TOOLS.find(t => t.name === p.name);
+    if (!tool) return send(200, { jsonrpc: "2.0", id: m.id, error: { code: -32602, message: "no such tool" } });
     const rec = await env.LOGBOOK.get("latest", "json");
     if (!rec) return good({ content: [{ type: "text", text: "Nothing has been sent from the phone yet." }], isError: true });
-    return good({ content: [{ type: "text", text: JSON.stringify(gymSummary(rec)) }] });
+    return good({ content: [{ type: "text", text: JSON.stringify(tool.run(rec)) }] });
   }
   return send(200, { jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "not supported" } });
 }

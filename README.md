@@ -46,7 +46,7 @@ Data is on the phone only. Use **Plan, Your data, Back up now** regularly and ke
 
 ## Tests
 
-`tests/hosted.test.js` (67 checks): install files, restore, backup round trip, offline use, storage failures, exercise editing, drop sets, the Other gym, and the send-a-copy feature (run against the real Worker code with a stand-in store). `tests/worker.test.js` (41 checks): the Worker alone, keys, the one time setup, size limit, wipe protection, the hub connector and its numbers against `tools/hub_gym.py`. `tests/finish.test.js` (18 checks): the Finish workout button and the hub link, against the real Worker code. `tests/program.test.js` (56 checks): program updates, rename, add, remove, reorder, broken files, offline, the Full Body list and warm-up change.
+`tests/hosted.test.js` (67 checks): install files, restore, backup round trip, offline use, storage failures, exercise editing, drop sets, the Other gym, and the send-a-copy feature (run against the real Worker code with a stand-in store). `tests/worker.test.js` (48 checks): the Worker alone, keys, the one time setup, size limit, wipe protection, the hub connector and its numbers against `tools/hub_gym.py`. `tests/finish.test.js` (18 checks): the Finish workout button and the hub link, against the real Worker code. `tests/program.test.js` (56 checks): program updates, rename, add, remove, reorder, broken files, offline, the Full Body list and warm-up change.
 
 `tests/muscle.test.js` (39 checks): muscle headings on Today, Plan and the add form, refused muscle names, program version 6 applied to the fake data, then version 7 (Ab Crunch removed, history untouched). `tests/program-v6.json` and `tests/program-v7.json` are frozen copies.
 

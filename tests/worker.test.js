@@ -122,7 +122,7 @@ class FakeKV {
   r = await w5('POST', link, '', { jsonrpc: '2.0', method: 'notifications/initialized' });
   ok('hub: a notification is accepted with no body', r.status === 202 && (await r.text()) === '');
   j = await (await w5('POST', link, '', { jsonrpc: '2.0', id: 2, method: 'tools/list' })).json();
-  ok('hub: one tool, read only', j.result.tools.length === 1 && j.result.tools[0].name === 'get_workouts' && j.result.tools[0].annotations.readOnlyHint === true);
+  ok('hub: two tools, both read only', j.result.tools.map(t => t.name).join() === 'get_workouts,get_program' && j.result.tools.every(t => t.annotations.readOnlyHint === true && !('run' in t) && t.inputSchema.type === 'object'));
   ok('hub: GET is refused politely', (await w5('GET', link)).status === 405);
   ok('hub: broken JSON is an error, not a crash', (await worker.fetch(new Request(link, { method: 'POST', body: '{no' }), env4)).status === 400);
   ok('hub: an unknown tool is an error', !!(await (await w5('POST', link, '', { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'delete_all' } })).json()).error);
@@ -132,6 +132,27 @@ class FakeKV {
   ok('hub: the tool returns a summary and writes nothing', sum.v === 1 && sum.ses.length > 0 && !('data' in sum) && env4.LOGBOOK.puts === putsBefore);
   const py = require('child_process').spawnSync(process.platform === 'win32' ? 'python' : 'python3', [path.join(__dirname, '..', 'tools', 'hub_gym.py')], { input: JSON.stringify(await (await w5('GET', B + '/data', readKey)).json()), encoding: 'utf8' });
   ok('hub: same numbers as tools/hub_gym.py', JSON.stringify(JSON.parse(py.stdout)) === JSON.stringify(sum), sum.ses.length + ' workouts, ' + sum.prs.length + ' lifts');
+
+  // the program, as it is on the phone
+  const callTool = async name => JSON.parse((await (await w5('POST', link, '', { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name, arguments: {} } })).json()).result.content[0].text);
+  const edited = JSON.parse(JSON.stringify(fake.data));
+  const ids = Object.keys(edited.custom), one = ids[0], gone = ids[1];
+  Object.assign(edited.custom[one], { sets: 9, lo: 4, hi: 7, day: 'pull', order: 1, secret: 'PRIVATE extra field', note: 'PRIVATE note' });
+  delete edited.custom[gone];
+  edited.custom.c_mine = { name: 'My own machine', day: 'legs', gym: 'minto', sets: 2, lo: 8, hi: 12, order: 9999, grp: 'g_x', gname: 'X', rank: 2, fb: 30, createdAt: '2026-12-01T00:00:00Z' };
+  edited.custom.c_bare = { name: 'Bare' };
+  edited.notes = { [one]: { text: 'PRIVATE note' } }; edited.body = { '2026-12-01': { weight: 'PRIVATE weight' } }; edited.food = { '2026-12-01': { total: 'PRIVATE food' } };
+  await w4('POST', '/sync', wk, payload(edited));
+  const before = env4.LOGBOOK.puts, prog = await callTool('get_program'), by = Object.fromEntries(prog.exercises.map(e => [e.id, e]));
+  ok('program: every exercise on the phone, none that was deleted', prog.count === Object.keys(edited.custom).length && prog.exercises.length === prog.count && !by[gone], prog.count + ' exercises');
+  ok('program: his edits come through', by[one].sets === 9 && by[one].lo === 4 && by[one].hi === 7 && by[one].day === 'pull' && by.c_mine.name === 'My own machine' && by.c_mine.gym === 'minto' && by.c_mine.groupRank === 2 && by.c_mine.fullBody === 30);
+  ok('program: in the order of the app', prog.exercises.filter(e => e.day === 'pull')[0].id === one && prog.exercises.filter(e => e.day === 'legs').pop().id === 'c_mine' && prog.exercises[prog.count - 1].id === 'c_bare');
+  ok('program: no notes, body weight, food or unknown fields', !/PRIVATE/.test(JSON.stringify(prog)) && Object.keys(prog).join() === 'v,receivedAt,appVersion,count,exercises');
+  ok('program: reading writes nothing', env4.LOGBOOK.puts === before);
+  r = await w5('POST', link + 'x', '', { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'get_program', arguments: {} } });
+  ok('program: a wrong link is 404', r.status === 404);
+  r = await w5('POST', B + '/mcp/', '', { jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name: 'get_program', arguments: {} } });
+  ok('program: no key is 404', r.status === 404);
 
   console.log(results.map(x => x.join('  ')).join('\n'));
   console.log(results.filter(x => x[0] === 'FAIL').length + ' failed of ' + results.length);
