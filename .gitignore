@@ -2,3 +2,8 @@
 backup.json
 *backup*.json
 tracker-backups/
+# Private working notes stay on the owner's computer.
+/CLAUDE.md
+/CLAUDE.local.md
+/HANDOFF.txt
+/PROGRAM.md
