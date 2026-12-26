@@ -207,7 +207,7 @@ const killSrv = () => { try { if (srv) { if (process.platform === 'win32') requi
   ok('S8: History shows Full Body', (await p2.textContent('#history')).includes('Full Body'));
   await p2.click('#nav button[data-tab="plan"]');
   const plan8 = await p2.textContent('#plan');
-  ok('S8: Plan lists Full Body and the week is unchanged', plan8.includes('Full Body') && plan8.includes('Ab Crunch Machine') && (await p2.evaluate(() => WEEK.join())) === 'push,pull,legs,rest,push,pull,legs');
+  ok('S8: Plan lists Full Body and the week is unchanged', plan8.includes('Full Body') && plan8.includes('Ab Crunch Machine') && (await p2.evaluate(() => WEEK.join())) === 'legs,push,pull,legs,rest,push,pull');
   await p2.reload(); await pick(p2, 'minto'); await p2.waitForTimeout(1000);
   ok('S8: no banner again after reload', !(await p2.isVisible('#programBanner')));
   await p2.click('#daySeg button[data-day="fullbody"]');

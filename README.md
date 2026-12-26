@@ -15,6 +15,8 @@ A gym logbook that runs on your phone like an app and works with no signal. It l
 - **Keep going offline.** Every set is saved on the phone straight away.
 - **Look back** at every past workout, with the last weight and reps shown on each exercise.
 - **Pick your machine.** If the usual one is taken, choose another from a list. Each machine keeps its own weights and notes.
+- **See one muscle at a time.** Each day is a short list of muscles. Tap one to open its exercises.
+- **Train upper, lower or full body** on days that share the same exercises and history as push, pull and legs.
 - **Track the basics:** body weight as a weekly average, and a daily protein count.
 - **Back up and restore** with one file, and get a reminder after 14 days.
 
@@ -42,13 +44,13 @@ Then open http://localhost:8000.
 
 ## Tests
 
-There are 332 automated checks. They cover logging, backups, offline use, program updates, a full phone storage and the sync server. They use made up data only.
+There are 379 automated checks. They cover logging, backups, offline use, program updates, a full phone storage and the sync server. They use made up data only.
 
 You need Node.js and [Playwright](https://playwright.dev).
 
 ```bash
 export SITE=. NODE_PATH=$(npm root -g)
-for t in hosted program groups body muscle finish worker; do node tests/$t.test.js; done
+for t in hosted program groups body muscle finish worker version8; do node tests/$t.test.js; done
 ```
 
 | File | Checks | Covers |

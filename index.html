@@ -85,6 +85,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   flex:1; padding:7px 0; border-radius:6px; border:1px solid var(--line);
   background:var(--surface); font-size:13px; font-weight:500; color:var(--dim);
 }
+#daySeg { display:grid; grid-template-columns:repeat(3,1fr); }
 .seg button[aria-pressed="true"] { background:var(--text); color:var(--ground); border-color:var(--text); font-weight:600; }
 
 .banner {
@@ -100,6 +101,17 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase;
   color:var(--faint); margin:18px 0 0; padding-bottom:2px;
 }
+/* muscle dropdowns on Today: tap the heading to open its exercises */
+.msec { border:1px solid var(--line); border-radius:var(--r); background:var(--surface); }
+.mhead { width:100%; display:flex; align-items:center; gap:10px; padding:14px; text-align:left; }
+.mname { flex:1; min-width:0; font-weight:600; font-size:15px; }
+.mmeta { flex:none; font-size:12px; color:var(--faint); font-variant-numeric:tabular-nums; }
+.msec.done .mmeta { color:var(--good); font-weight:600; }
+.chev { flex:none; width:8px; height:8px; margin:0 4px 0 2px; border-right:1.5px solid var(--dim); border-bottom:1.5px solid var(--dim); transform:translateY(-2px) rotate(45deg); }
+.mhead[aria-expanded="true"] .chev { transform:translateY(2px) rotate(-135deg); }
+.msecbody { display:flex; flex-direction:column; gap:8px; padding:0 8px 8px; }
+.msecbody[hidden] { display:none; }
+.msecbody .ex { background:var(--ground); }
 .musclehead { font-size:11px; font-weight:600; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); padding-top:14px; }
 .ex { background:var(--surface); border:1px solid var(--line); border-radius:var(--r); }
 .ex.open { border-color:var(--line-strong); }
@@ -340,6 +352,8 @@ table.ref td.w { text-align:right; white-space:nowrap; color:var(--dim); font-va
       <button type="button" data-day="push" aria-pressed="true">Push</button>
       <button type="button" data-day="pull" aria-pressed="false">Pull</button>
       <button type="button" data-day="legs" aria-pressed="false">Legs</button>
+      <button type="button" data-day="upper" aria-pressed="false">Upper</button>
+      <button type="button" data-day="lower" aria-pressed="false">Lower</button>
       <button type="button" data-day="fullbody" aria-pressed="false">Full Body</button>
     </div>
   </header>
@@ -398,7 +412,7 @@ table.ref td.w { text-align:right; white-space:nowrap; color:var(--dim); font-va
 "use strict";
 
 /* ===================== THE PROGRAM =====================
-   PPL x2 — 6 days, Wednesday rest. Machines and cables only.
+   PPL x2 — 6 days, Thursday rest. Machines and cables only.
    Two warm-up sets on the first exercise only. */
 
 const PROGRAM = {
@@ -464,13 +478,32 @@ const PROGRAM = {
     label: "Full Body", muscles: "Whole body · same exercises and history as Push, Pull and Legs",
     goal: "Same exercises and history as Push, Pull and Legs.",
     ex: []
+  },
+  /* Upper and Lower work like Full Body: lists named upper and lower in program.json. */
+  upper: {
+    label: "Upper", muscles: "Chest · Back · Shoulders · Arms",
+    goal: "Same exercises and history as Push and Pull.",
+    ex: []
+  },
+  lower: {
+    label: "Lower", muscles: "Quads · Hamstrings · Hips · Calves",
+    goal: "Same exercises and history as Legs.",
+    ex: []
   }
 };
 
 const DAYS = ["push","pull","legs"];
-const DAYLABEL = { push:"Push", pull:"Pull", legs:"Legs", fullbody:"Full Body", any:"Unsorted" };
+/* Days that only point at exercises living on Push, Pull or Legs. field = the place kept on each
+   exercise doc, key = the list's name in program.json. Never part of the week or the rest day. */
+const LIST_DAYS = {
+  upper: { field:"ub", key:"upper" },
+  lower: { field:"lb", key:"lower" },
+  fullbody: { field:"fb", key:"fullBody" }
+};
+function isListDay(d) { return Object.prototype.hasOwnProperty.call(LIST_DAYS, d); }
+const DAYLABEL = { push:"Push", pull:"Pull", legs:"Legs", upper:"Upper", lower:"Lower", fullbody:"Full Body", any:"Unsorted" };
 const GYMS = { minto:"Minto", montpetit:"Montpetit", other:"Other" };
-const WEEK = ["push","pull","legs","rest","push","pull","legs"];
+const WEEK = ["legs","push","pull","legs","rest","push","pull"]; // Sunday first
 const DAYNAME = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const PROGRAM_IDS = new Set(DAYS.flatMap(d => PROGRAM[d].ex.map(e => e.id)));
 
@@ -497,7 +530,7 @@ const state = {
   program: null,
   picks: {},
   drafts: {}, steps: {},
-  open: null, editingNote: null, noteDraft: "",
+  open: null, openMusc: {}, editingNote: null, noteDraft: "",
   form: null, formFor: null, armedDelete: null,
   tab: "today", restEnd: 0, restLabel: ""
 };
@@ -628,7 +661,7 @@ function pendingSession(sid) {
 
 
 function resetView() {
-  state.open = null; state.editingNote = null;
+  state.open = null; state.openMusc = {}; state.editingNote = null;
   state.form = null; state.formFor = null; state.armedDelete = null;
 }
 
@@ -862,7 +895,8 @@ function seedDoc(e, day, i) {
 function toEx(id, c) {
   return {
     id: id, name: c.name, custom: true, day: c.day, gym: c.gym || "both",
-    order: (c.order == null ? 5000 : c.order), fb: (c.fb == null ? null : c.fb), createdAt: c.createdAt || "",
+    order: (c.order == null ? 5000 : c.order), fb: (c.fb == null ? null : c.fb),
+    ub: (c.ub == null ? null : c.ub), lb: (c.lb == null ? null : c.lb), createdAt: c.createdAt || "",
     grp: c.grp || null, gname: c.gname || "", rank: c.rank || 0, muscle: c.muscle || "",
     gear: c.gear || "", cue: c.cue || "",
     sets: c.sets, lo: c.lo, hi: c.hi, load: c.load || "upper",
@@ -874,8 +908,11 @@ function allEx() {
     .sort((a, b) => (a.order - b.order) || a.createdAt.localeCompare(b.createdAt));
 }
 function gymOk(ex) { return !state.gym || state.gym === "all" || state.gym === "other" || ex.gym === "both" || ex.gym === state.gym; }
-/* Full Body points at exercises that belong to Push, Pull or Legs (field fb = its place in the list). */
-function fullBodyEx() { return allEx().filter(e => e.fb != null).sort((a, b) => a.fb - b.fb); }
+/* The exercises a list day (Upper, Lower, Full Body) points at, in the list's order. */
+function listEx(day) {
+  const f = LIST_DAYS[day].field;
+  return allEx().filter(e => e[f] != null).sort((a, b) => a[f] - b[f]);
+}
 
 /* ---- machine groups ----
    Machines for the same exercise share a group (fields grp, gname, rank on each exercise doc, 1 = best).
@@ -900,13 +937,13 @@ function pickMember(opts, grp) {
 }
 /* One entry per card on a day: { ex: the machine shown, opts: every machine you can pick, grp } */
 function cardsFor(day) {
-  const base = day === "fullbody" ? fullBodyEx() : allEx().filter(e => e.day === day);
+  const base = isListDay(day) ? listEx(day) : allEx().filter(e => e.day === day);
   const cards = [], seen = {};
   base.forEach(e => {
     if (e.grp) {
       if (seen[e.grp]) return;
       seen[e.grp] = true;
-      const opts = allEx().filter(x => x.grp === e.grp && (day === "fullbody" || x.day === day)).filter(gymOk).sort(byRank);
+      const opts = allEx().filter(x => x.grp === e.grp && (isListDay(day) || x.day === day)).filter(gymOk).sort(byRank);
       if (opts.length) cards.push({ ex: pickMember(opts, e.grp), opts: opts, grp: e.grp });
       return;
     }
@@ -937,9 +974,9 @@ function dayUnits(day) {
   });
   return units;
 }
-function fullBodyUnits() {
+function listUnits(day) {
   const seen = {}, units = [];
-  fullBodyEx().forEach(e => {
+  listEx(day).forEach(e => {
     if (e.grp) {
       if (seen[e.grp]) return;
       seen[e.grp] = true;
@@ -953,7 +990,7 @@ function detachGroup(doc) { delete doc.grp; delete doc.gname; delete doc.rank; r
 function visibleFor(day) { return cardsFor(day).map(c => c.ex); }
 function looseEx() { return allEx().filter(e => e.day === "any" && gymOk(e)); }
 function trackedFor(day) { return visibleFor(day); }
-function shownFor(day) { return day === "fullbody" ? visibleFor(day) : visibleFor(day).concat(looseEx()); }
+function shownFor(day) { return isListDay(day) ? visibleFor(day) : visibleFor(day).concat(looseEx()); }
 function exById(id) {
   if (state.custom[id]) return toEx(id, state.custom[id]);
   for (const d of DAYS) { const e = PROGRAM[d].ex.find(x => x.id === id); if (e) return e; }
@@ -963,12 +1000,12 @@ function maxOrder(day) {
   const o = allEx().filter(e => e.day === day).map(e => e.order);
   return o.length ? Math.max.apply(null, o) : 0;
 }
-/* Muscle headings (v2.8.0). Each exercise may carry a muscle name. Today and Plan show a heading
-   whenever the muscle changes down the list. The names below only fill the add/edit dropdown;
+/* Muscle headings (v2.8.0). Each exercise may carry a muscle name. Today shows one dropdown per
+   muscle (v2.11.0) and Plan a heading, whenever the muscle changes down the list. The names below only fill the add/edit dropdown;
    any name the program file sets is shown as it is. */
 const MUSCLES = {
-  push: ["Chest", "Shoulders", "Triceps", "Core"],
-  pull: ["Back", "Rear Delts", "Biceps", "Forearms"],
+  push: ["Upper Chest", "Chest", "Shoulders", "Triceps", "Core"],
+  pull: ["Lats", "Rows", "Rear Delts", "Biceps", "Forearms"],
   legs: ["Squat Movements", "Quads", "Hamstrings", "Hips", "Calves"]
 };
 function hasMuscles(exs) { return exs.some(e => e.muscle); }
@@ -1065,13 +1102,14 @@ function progProblem(file) {
     if (lo > hi) return who + " has a low rep number above its high rep number.";
   }
   for (const id of removed) if (seen[id]) return "The exercise " + id + " is listed both as an exercise and as removed.";
-  if (file.fullBody !== undefined) {
-    const fb = file.fullBody;
-    if (!Array.isArray(fb) || !fb.every(isId)) return "Its Full Body list is not a list of exercise ids.";
-    const twice = fb.find((id, i) => fb.indexOf(id) !== i);
-    if (twice) return "The Full Body list has " + twice + " twice.";
-    const bad = fb.find(id => removed.indexOf(id) >= 0 || (!seen[id] && !state.custom[id]));
-    if (bad) return "The Full Body list names " + bad + ", which is not an exercise.";
+  for (const ld of Object.keys(LIST_DAYS)) {
+    const ids = file[LIST_DAYS[ld].key], label = DAYLABEL[ld];
+    if (ids === undefined) continue;
+    if (!Array.isArray(ids) || !ids.every(isId)) return "Its " + label + " list is not a list of exercise ids.";
+    const twice = ids.find((id, i) => ids.indexOf(id) !== i);
+    if (twice) return "The " + label + " list has " + twice + " twice.";
+    const bad = ids.find(id => removed.indexOf(id) >= 0 || (!seen[id] && !state.custom[id]));
+    if (bad) return "The " + label + " list names " + bad + ", which is not an exercise.";
   }
   // machine groups: several machines for one exercise, listed best first
   const groupOfId = {};
@@ -1098,12 +1136,12 @@ function progProblem(file) {
   } else {
     Object.keys(state.custom).forEach(id => { if (state.custom[id].grp) groupOfId[id] = state.custom[id].grp; });
   }
-  if (file.fullBody !== undefined) {
+  for (const ld of Object.keys(LIST_DAYS)) {
     const used = {};
-    for (const id of file.fullBody) {
+    for (const id of file[LIST_DAYS[ld].key] || []) {
       const g = groupOfId[id];
       if (!g) continue;
-      if (used[g]) return "The Full Body list has two machines of the same group (" + id + "). Name only one of them.";
+      if (used[g]) return "The " + DAYLABEL[ld] + " list has two machines of the same group (" + id + "). Name only one of them.";
       used[g] = true;
     }
   }
@@ -1149,17 +1187,19 @@ function progBuild(file) {
     seq[d] = out;
   });
   PROG_DAYS.forEach(d => seq[d].forEach((id, i) => { next[id].order = (i + 1) * 10; }));
-  if (file.fullBody !== undefined) {
-    Object.keys(next).forEach(id => { delete next[id].fb; });
-    file.fullBody.forEach((id, i) => { next[id].fb = (i + 1) * 10; });
-  }
+  Object.keys(LIST_DAYS).forEach(ld => {
+    const ids = file[LIST_DAYS[ld].key], field = LIST_DAYS[ld].field;
+    if (ids === undefined) return;
+    Object.keys(next).forEach(id => { delete next[id][field]; });
+    ids.forEach((id, i) => { next[id][field] = (i + 1) * 10; });
+  });
   return { next: next, seq: seq, removedIds: removedIds, inFile: inFile };
 }
 
 const GYMWORDS = { both: "both gyms", minto: "Minto only", montpetit: "Montpetit only" };
 function progPlan(file) {
   const b = progBuild(file);
-  const plan = { version: file.version, note: typeof file.note === "string" ? file.note : "", added: [], changed: [], removed: [], reorder: [], fullBody: null, groups: null, kept: [], any: false };
+  const plan = { version: file.version, note: typeof file.note === "string" ? file.note : "", added: [], changed: [], removed: [], reorder: [], lists: [], groups: null, kept: [], any: false };
 
   file.exercises.forEach(e => {
     const prev = state.custom[e.id];
@@ -1193,9 +1233,12 @@ function progPlan(file) {
     if (before.join() !== after.join()) plan.reorder.push({ day: d, names: b.seq[d].map(id => b.next[id].name) });
   });
 
-  if (file.fullBody !== undefined && fullBodyEx().map(e => e.id).join() !== file.fullBody.join()) {
-    plan.fullBody = file.fullBody.map(id => b.next[id].gname || b.next[id].name);
-  }
+  Object.keys(LIST_DAYS).forEach(ld => {
+    const ids = file[LIST_DAYS[ld].key];
+    if (ids !== undefined && listEx(ld).map(e => e.id).join() !== ids.join()) {
+      plan.lists.push({ day: ld, names: ids.map(id => b.next[id].gname || b.next[id].name) });
+    }
+  });
 
   if (file.groups !== undefined) {
     const sig = docs => {
@@ -1214,7 +1257,7 @@ function progPlan(file) {
   }
 
   Object.keys(b.next).filter(id => !b.inFile[id]).forEach(id => plan.kept.push(b.next[id].name + " (" + DAYLABEL[b.next[id].day] + ")"));
-  plan.any = !!(plan.added.length || plan.changed.length || plan.removed.length || plan.reorder.length || plan.fullBody || plan.groups);
+  plan.any = !!(plan.added.length || plan.changed.length || plan.removed.length || plan.reorder.length || plan.lists.length || plan.groups);
   return plan;
 }
 
@@ -1306,7 +1349,7 @@ function programSectionEl() {
   group("Removed", p.removed);
   p.reorder.forEach(r => group("New order on " + DAYLABEL[r.day], [r.names.join(", ")]));
   if (p.groups) group("Machine groups, best machine first (each exercise opens on the best machine your gym has)", p.groups);
-  if (p.fullBody) group("Full Body list, in this order (the same exercises and history as Push, Pull and Legs)", p.fullBody.map((n, i) => (i + 1) + ". " + n));
+  p.lists.forEach(l => group(DAYLABEL[l.day] + " list, in this order (the same exercises and history as Push, Pull and Legs)", l.names.map((n, i) => (i + 1) + ". " + n)));
   group("Only on this phone, so they stay", p.kept);
 
   const acts = document.createElement("div"); acts.className = "btnrow";
@@ -1512,16 +1555,19 @@ function render() {
 
   const list = el("exlist");
   list.innerHTML = "";
-  const heads = state.day !== "fullbody" && hasMuscles(vis);
-  let lastMuscle = null;
-  vis.forEach((ex, i) => {
-    if (heads && muscleOf(ex) !== lastMuscle) { lastMuscle = muscleOf(ex); list.appendChild(groupHead(lastMuscle)); }
-    list.appendChild(exCard(ex, i + 1));
-  });
+  if (state.day !== "fullbody" && hasMuscles(vis)) {
+    const groups = [];
+    vis.forEach((ex, i) => {
+      const last = groups[groups.length - 1], name = muscleOf(ex);
+      if (last && last.name === name) last.items.push({ ex: ex, num: i + 1 });
+      else groups.push({ name: name, items: [{ ex: ex, num: i + 1 }] });
+    });
+    groups.forEach(g => list.appendChild(muscleSection(g)));
+  } else vis.forEach((ex, i) => list.appendChild(exCard(ex, i + 1)));
   if (!vis.length) {
     const e = document.createElement("div");
     e.className = "empty";
-    e.textContent = state.day === "fullbody" ? "The Full Body list is empty here. It comes from the program file."
+    e.textContent = isListDay(state.day) ? "The " + day.label + " list is empty here. It comes from the program file."
       : "No exercises for " + day.label + " here yet. Use + Add exercise below.";
     list.appendChild(e);
   }
@@ -1530,7 +1576,7 @@ function render() {
 
   const extras = el("extras");
   extras.innerHTML = "";
-  if (state.day === "fullbody") return;
+  if (isListDay(state.day)) return;
   const loose = looseEx();
   if (loose.length) {
     extras.appendChild(groupHead("Unsorted. Open each one and pick Push, Pull or Legs"));
@@ -1550,6 +1596,36 @@ function render() {
     });
     extras.appendChild(add);
   }
+}
+
+/* One muscle on Today: a heading to tap, closed until you open it. The section holding the open
+   exercise is always open, so finishing one exercise opens the next one's section by itself. */
+function muscleSection(g) {
+  const key = state.day + "|" + g.name;
+  const holds = g.items.some(x => x.ex.id === state.open);
+  const open = holds || !!state.openMusc[key];
+  const done = g.items.filter(x => isExDone(x.ex)).length;
+
+  const sec = document.createElement("section");
+  sec.className = "msec" + (done === g.items.length ? " done" : "");
+  const head = document.createElement("button");
+  head.type = "button"; head.className = "mhead";
+  head.setAttribute("aria-expanded", String(open));
+  head.innerHTML = '<span class="mname">' + esc(g.name) + '</span><span class="mmeta">' + done + " of " + g.items.length +
+    ' done</span><span class="chev" aria-hidden="true"></span>';
+  head.addEventListener("click", () => {
+    state.openMusc[key] = !open;
+    if (open && holds) {
+      state.open = null; state.editingNote = null; state.armedDelete = null;
+      if (state.formFor && state.formFor !== "new") { state.form = null; state.formFor = null; }
+    }
+    render();
+  });
+  const body = document.createElement("div");
+  body.className = "msecbody"; body.hidden = !open;
+  g.items.forEach(x => body.appendChild(exCard(x.ex, x.num)));
+  sec.append(head, body);
+  return sec;
 }
 
 /*@@exCard*/
@@ -1799,7 +1875,7 @@ function saveCustom(ex) {
   state.custom[id] = doc;
   cacheWrite({ custom: state.custom });
   state.form = null; state.formFor = null;
-  const here = state.day === "fullbody" ? doc.fb != null : (doc.day === state.day || doc.day === "any");
+  const here = isListDay(state.day) ? doc[LIST_DAYS[state.day].field] != null : (doc.day === state.day || doc.day === "any");
   const visible = here && gymOk(toEx(id, doc));
   state.open = visible ? id : null;
   render();
@@ -1833,8 +1909,8 @@ function customFoot(ex) {
   const foot = document.createElement("div");
   foot.className = "exfoot";
 
-  const onFullBody = state.day === "fullbody";
-  if (ex.day !== "any" && !onFullBody) {
+  const onList = isListDay(state.day);
+  if (ex.day !== "any" && !onList) {
     const vis = visibleFor(ex.day);
     const pos = vis.findIndex(e => e.id === ex.id);
     const mv = document.createElement("div"); mv.className = "acts move";
@@ -1881,13 +1957,14 @@ function customFoot(ex) {
       setTimeout(() => { if (state.armedDelete === ex.id) { state.armedDelete = null; render(); } }, 4000);
       return;
     }
-    // if this machine held the group's place on the Full Body list, hand the place to the best machine left
-    const gone = state.custom[ex.id];
-    const heir = (gone && gone.grp && gone.fb != null)
+    // if this machine held the group's place on Upper, Lower or Full Body, hand the places to the best machine left
+    const gone = state.custom[ex.id], places = {};
+    Object.keys(LIST_DAYS).forEach(ld => { const f = LIST_DAYS[ld].field; if (gone && gone[f] != null) places[f] = gone[f]; });
+    const heir = (gone && gone.grp && Object.keys(places).length)
       ? allEx().filter(e => e.grp === gone.grp && e.id !== ex.id).sort(byRank)[0] : null;
     delete state.custom[ex.id];
     if (heir) {
-      state.custom[heir.id] = Object.assign({}, state.custom[heir.id], { fb: gone.fb, updatedAt: new Date().toISOString() });
+      state.custom[heir.id] = Object.assign({}, state.custom[heir.id], places, { updatedAt: new Date().toISOString() });
       queue("custom/" + heir.id, state.custom[heir.id]);
     }
     cacheWrite({ custom: state.custom });
@@ -1896,7 +1973,7 @@ function customFoot(ex) {
     note(ex.name + " deleted. Sets you already logged stay in History.");
     queue("custom/" + ex.id, null);
   });
-  if (onFullBody) acts.append(edit); else acts.append(edit, del);
+  if (onList) acts.append(edit); else acts.append(edit, del);
   foot.appendChild(acts);
   return foot;
 }
@@ -2148,7 +2225,7 @@ async function renderHistory() {
     const card = document.createElement("article");
     card.className = "hcard";
     const dow = DAYNAME[parseISO(d.date).getDay()];
-    const order = (d.day === "fullbody" ? fullBodyEx() : allEx().filter(e => e.day === d.day)).map(e => e.id);
+    const order = (isListDay(d.day) ? listEx(d.day) : allEx().filter(e => e.day === d.day)).map(e => e.id);
     const ids = order.filter(id => d.log[id]).concat(Object.keys(d.log).filter(id => order.indexOf(id) < 0));
     let rows = "", volume = 0;
     ids.forEach(id => {
@@ -2211,11 +2288,13 @@ function renderPlan() {
       '</tbody></table></div><div class="plate">' + d.goal + ' Change the list from the Today tab: open an exercise to move, edit or delete it.</div></div>';
   });
 
-  const fb = fullBodyEx();
-  html += '<div class="sect"><div class="secthead">Full Body · not part of the week</div>' +
-    '<div class="tablescroll"><table class="ref"><thead><tr><th>Exercise</th><th style="text-align:right">Sets × reps</th></tr></thead><tbody>' +
-    (fb.length ? unitRows(fullBodyUnits()) : '<tr><td>No list yet</td><td class="w"></td></tr>') +
-    '</tbody></table></div><div class="plate">The same exercises and history as Push, Pull and Legs. This list changes only through the program file.</div></div>';
+  Object.keys(LIST_DAYS).forEach(ld => {
+    const units = listUnits(ld);
+    html += '<div class="sect"><div class="secthead">' + DAYLABEL[ld] + ' · not part of the week</div>' +
+      '<div class="tablescroll"><table class="ref"><thead><tr><th>Exercise</th><th style="text-align:right">Sets × reps</th></tr></thead><tbody>' +
+      (units.length ? unitRows(units, ld !== "fullbody") : '<tr><td>No list yet</td><td class="w"></td></tr>') +
+      '</tbody></table></div><div class="plate">The same exercises and history as Push, Pull and Legs. This list changes only through the program file.</div></div>';
+  });
 
   const loose = allEx().filter(e => e.day === "any");
   if (loose.length) {
@@ -2440,7 +2519,7 @@ function bodyWire() {
    phone's own storage, under one key, so nothing depends on Claude or a login.
    Backup and Restore (Plan tab) protect against a reset or deleted app. */
 
-const APP_VERSION = "2.10.0";
+const APP_VERSION = "2.11.0";
 const STORE_KEY = "pplx2:data:v1";
 
 const localDb = (function () {
