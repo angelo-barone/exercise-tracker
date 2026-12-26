@@ -1,8 +1,8 @@
 {
  "format": 1,
- "version": 7,
- "updated": "2026-11-22",
- "note": "Ab Crunch Machine is removed (your note said remove it; any past logs stay safe). Dumbell Standup Curls joins the Cable Curls dropdown and upper back rows joins the Closed Grip Row dropdown. The other incline presses now have 1 warm up set like the Incline Bench Press. Everything from version 6 is included: days split by muscle, Squat Movements (Hack Squat with Leg Press as the alternative), Dips under Triceps, Pullups on Pull, Leg Press at both gyms.",
+ "version": 8,
+ "updated": "2026-12-26",
+ "note": "Back is split into Lats and Rows. Chest is split into Upper Chest (the incline presses) and Chest (chest press, flat press, chest fly). New Upper and Lower tabs sit next to Full Body, built from the same exercises (the lists are a first draft, say what to change). Chest Press Machine is now 1 warm up set, then 2 sets to failure. The exercises you added on your phone are kept, and so is your new name and Montpetit tag on the shoulder press. Cable Rows and the XL2-1200 row join the Closed Grip Row card, the plate loaded press joins the Seated Shoulder Press card, and Lat Raises shares a card with Cable Lateral Raise.",
  "removed": [
   "pl_row",
   "p_abs"
@@ -19,6 +19,104 @@
   "p_pushdown",
   "lg_calf"
  ],
+ "upper": [
+  "p_incline",
+  "p_chestpress",
+  "pl_pulldown",
+  "c_mw02qgc9",
+  "p_shoulder",
+  "p_latraise",
+  "pl_reardelt",
+  "pl_curl",
+  "p_pushdown"
+ ],
+ "lower": [
+  "c_mux7l5fd",
+  "lg_legext",
+  "lg_legcurl",
+  "lg_abd",
+  "lg_add",
+  "lg_calf"
+ ],
+ "groups": [
+  {
+   "id": "g_row",
+   "name": "Closed Grip Row",
+   "members": [
+    "c_mw02qgc9",
+    "c_mu21v74p",
+    "c_mubm1edn",
+    "c_mv18thxb",
+    "c_mwmgqk1l",
+    "c_mwvgcqxr",
+    "c_mwvgj73c"
+   ]
+  },
+  {
+   "id": "g_reardelt",
+   "name": "Rear Delts",
+   "members": [
+    "pl_reardelt",
+    "c_mu22ps4p",
+    "c_mubmpybd",
+    "c_mw72m8df"
+   ]
+  },
+  {
+   "id": "g_incline",
+   "name": "Incline Press",
+   "members": [
+    "p_incline",
+    "c_mu0fanxt",
+    "c_mu6a0yyd",
+    "c_mw9osbjk"
+   ]
+  },
+  {
+   "id": "g_cablecurl",
+   "name": "Cable Curls",
+   "members": [
+    "pl_curl",
+    "c_mu227o0i",
+    "c_mwl7twys"
+   ]
+  },
+  {
+   "id": "g_shoulder",
+   "name": "Seated Shoulder Press",
+   "members": [
+    "p_shoulder",
+    "c_mv8r564p",
+    "c_mw49827s",
+    "c_mw9ot0po",
+    "c_mx283fxf"
+   ]
+  },
+  {
+   "id": "g_hammer",
+   "name": "Hammer Curls",
+   "members": [
+    "pl_hammer",
+    "c_mw034m1b"
+   ]
+  },
+  {
+   "id": "g_legpress",
+   "name": "Hack Squat / Leg Press",
+   "members": [
+    "c_mux7l5fd",
+    "lg_press"
+   ]
+  },
+  {
+   "id": "g_latraise",
+   "name": "Lateral Raise",
+   "members": [
+    "p_latraise",
+    "c_mwtxdcj0"
+   ]
+  }
+ ],
  "exercises": [
   {
    "id": "p_incline",
@@ -33,7 +131,7 @@
    "warmup": 1,
    "gear": "Smith Machine",
    "cue": "Upper chest priority \u2014 go heavy while fully fresh.",
-   "muscle": "Chest"
+   "muscle": "Upper Chest"
   },
   {
    "id": "c_mu0fanxt",
@@ -44,7 +142,7 @@
    "lo": 6,
    "hi": 10,
    "load": "upper",
-   "muscle": "Chest",
+   "muscle": "Upper Chest",
    "warmup": 1
   },
   {
@@ -56,7 +154,7 @@
    "lo": 9,
    "hi": 12,
    "load": "upper",
-   "muscle": "Chest",
+   "muscle": "Upper Chest",
    "warmup": 1
   },
   {
@@ -68,7 +166,7 @@
    "lo": 8,
    "hi": 12,
    "load": "upper",
-   "muscle": "Chest",
+   "muscle": "Upper Chest",
    "warmup": 1
   },
   {
@@ -76,14 +174,15 @@
    "name": "Chest Press Machine",
    "day": "push",
    "gym": "both",
-   "sets": 3,
+   "sets": 2,
    "lo": 8,
    "hi": 10,
    "load": "upper",
    "rest": 120,
    "gear": "Chest Press Machine",
-   "cue": "Push hard \u2014 chest is rested from the shoulder press.",
-   "muscle": "Chest"
+   "cue": "2 sets to failure, foot pedals",
+   "muscle": "Chest",
+   "warmup": 1
   },
   {
    "id": "c_mw9p8kpd",
@@ -109,9 +208,9 @@
   },
   {
    "id": "p_shoulder",
-   "name": "Seated Shoulder Press",
+   "name": "Seated Shoulder Press: XL2-700",
    "day": "push",
-   "gym": "both",
+   "gym": "montpetit",
    "sets": 2,
    "lo": 8,
    "hi": 10,
@@ -155,6 +254,17 @@
    "muscle": "Shoulders"
   },
   {
+   "id": "c_mx283fxf",
+   "name": "Seated Shoulder Press (plate loaded)",
+   "day": "push",
+   "gym": "montpetit",
+   "sets": 2,
+   "lo": 8,
+   "hi": 12,
+   "load": "upper",
+   "muscle": "Shoulders"
+  },
+  {
    "id": "p_latraise",
    "name": "Cable Lateral Raise",
    "day": "push",
@@ -166,6 +276,17 @@
    "rest": 60,
    "gear": "Low Pulley \u2014 single arm",
    "cue": "Single arm, raise to shoulder height.",
+   "muscle": "Shoulders"
+  },
+  {
+   "id": "c_mwtxdcj0",
+   "name": "Lat Raises",
+   "day": "push",
+   "gym": "minto",
+   "sets": 2,
+   "lo": 8,
+   "hi": 12,
+   "load": "upper",
    "muscle": "Shoulders"
   },
   {
@@ -253,7 +374,7 @@
    "warmup": 1,
    "gear": "Lat Pulldown",
    "cue": "Pull to upper chest, drive elbows down and back.",
-   "muscle": "Back"
+   "muscle": "Lats"
   },
   {
    "id": "c_mwgzonul",
@@ -264,7 +385,7 @@
    "lo": 6,
    "hi": 10,
    "load": "upper",
-   "muscle": "Back"
+   "muscle": "Lats"
   },
   {
    "id": "c_mw02qgc9",
@@ -275,7 +396,7 @@
    "lo": 7,
    "hi": 10,
    "load": "upper",
-   "muscle": "Back"
+   "muscle": "Rows"
   },
   {
    "id": "c_mu21v74p",
@@ -286,7 +407,7 @@
    "lo": 6,
    "hi": 10,
    "load": "upper",
-   "muscle": "Back"
+   "muscle": "Rows"
   },
   {
    "id": "c_mubm1edn",
@@ -297,7 +418,7 @@
    "lo": 7,
    "hi": 10,
    "load": "upper",
-   "muscle": "Back"
+   "muscle": "Rows"
   },
   {
    "id": "c_mv18thxb",
@@ -308,7 +429,7 @@
    "lo": 7,
    "hi": 10,
    "load": "upper",
-   "muscle": "Back"
+   "muscle": "Rows"
   },
   {
    "id": "c_mwmgqk1l",
@@ -319,7 +440,29 @@
    "lo": 8,
    "hi": 12,
    "load": "upper",
-   "muscle": "Back"
+   "muscle": "Rows"
+  },
+  {
+   "id": "c_mwvgcqxr",
+   "name": "Cable Rows",
+   "day": "pull",
+   "gym": "montpetit",
+   "sets": 2,
+   "lo": 8,
+   "hi": 10,
+   "load": "upper",
+   "muscle": "Rows"
+  },
+  {
+   "id": "c_mwvgj73c",
+   "name": "Seated Row Machine - XL2-1200",
+   "day": "pull",
+   "gym": "montpetit",
+   "sets": 2,
+   "lo": 8,
+   "hi": 12,
+   "load": "upper",
+   "muscle": "Rows"
   },
   {
    "id": "pl_reardelt",
@@ -444,6 +587,17 @@
    "muscle": "Forearms"
   },
   {
+   "id": "c_mx3qbcg8",
+   "name": "Abdominal (AP-3200)",
+   "day": "pull",
+   "gym": "minto",
+   "sets": 3,
+   "lo": 8,
+   "hi": 12,
+   "load": "upper",
+   "muscle": "Core"
+  },
+  {
    "id": "c_mux7l5fd",
    "name": "Hack Squat",
    "day": "legs",
@@ -561,74 +715,17 @@
    "hi": 12,
    "load": "lower",
    "muscle": "Calves"
-  }
- ],
- "groups": [
-  {
-   "id": "g_row",
-   "name": "Closed Grip Row",
-   "members": [
-    "c_mw02qgc9",
-    "c_mu21v74p",
-    "c_mubm1edn",
-    "c_mv18thxb",
-    "c_mwmgqk1l"
-   ]
   },
   {
-   "id": "g_reardelt",
-   "name": "Rear Delts",
-   "members": [
-    "pl_reardelt",
-    "c_mu22ps4p",
-    "c_mubmpybd",
-    "c_mw72m8df"
-   ]
-  },
-  {
-   "id": "g_incline",
-   "name": "Incline Press",
-   "members": [
-    "p_incline",
-    "c_mu0fanxt",
-    "c_mu6a0yyd",
-    "c_mw9osbjk"
-   ]
-  },
-  {
-   "id": "g_cablecurl",
-   "name": "Cable Curls",
-   "members": [
-    "pl_curl",
-    "c_mu227o0i",
-    "c_mwl7twys"
-   ]
-  },
-  {
-   "id": "g_shoulder",
-   "name": "Seated Shoulder Press",
-   "members": [
-    "p_shoulder",
-    "c_mv8r564p",
-    "c_mw49827s",
-    "c_mw9ot0po"
-   ]
-  },
-  {
-   "id": "g_hammer",
-   "name": "Hammer Curls",
-   "members": [
-    "pl_hammer",
-    "c_mw034m1b"
-   ]
-  },
-  {
-   "id": "g_legpress",
-   "name": "Hack Squat / Leg Press",
-   "members": [
-    "c_mux7l5fd",
-    "lg_press"
-   ]
+   "id": "c_mx5ga79u",
+   "name": "Seated Calf Raises - Cybex",
+   "day": "legs",
+   "gym": "both",
+   "sets": 3,
+   "lo": 8,
+   "hi": 12,
+   "load": "lower",
+   "muscle": "Calves"
   }
  ]
 }
