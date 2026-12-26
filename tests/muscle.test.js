@@ -1,4 +1,4 @@
-// Muscle headings (app 2.8.0, program version 6). Run from the repo root:
+// Muscle names (app 2.8.0, program version 6), shown as dropdown sections on Today since app 2.11.0. Run from the repo root:
 // SITE=. NODE_PATH=$(npm root -g) node tests/muscle.test.js
 // Uses only tests/fake-test-data.json (made-up data) and the frozen files program-v1.json and program-v6.json.
 const { chromium } = require('playwright');
@@ -29,10 +29,19 @@ const killSrv = () => { try { if (srv) srv.kill(); } catch (e) {} };
   const pick = (p, g) => p.click(`#gymPick button[data-gym="${g}"]`);
   const reload = async (p, g = 'minto') => { await p.reload(); await pick(p, g); await p.waitForTimeout(1000); };
   const day = async (p, d) => { await p.click('#nav button[data-tab="today"]'); await p.click(`#daySeg button[data-day="${d}"]`); };
-  const heads = p => p.$$eval('.exlist .grouphead', els => els.map(e => e.textContent));
+  const heads = p => p.$$eval('.exlist .mname', els => els.map(e => e.textContent));
   const names = p => p.$$eval('.exlist .exname', els => els.map(e => e.textContent));
   // headings and exercise names in screen order, e.g. ["#Chest","Incline Bench Press",...]
-  const flow = p => p.$$eval('.exlist > *', els => els.map(e => e.classList.contains('grouphead') ? '#' + e.textContent : (e.querySelector('.exname') || {}).textContent));
+  const flow = p => p.$$eval('.exlist > *', els => els.flatMap(e => {
+    const m = e.querySelector('.mname'), n = [...e.querySelectorAll('.exname')].map(x => x.textContent);
+    return m ? ['#' + m.textContent].concat(n) : n;
+  }));
+  // opens the section that holds an exercise, then the exercise
+  const openEx = async (p, name) => {
+    const h = p.locator('.exhead', { has: p.locator(`.exname:text-is("${name}")`) });
+    if (!(await h.isVisible())) await p.locator('.msec', { has: h }).locator('.mhead').click();
+    await h.click();
+  };
 
   setProg(v1);
   const ctx = await browser.newContext({ viewport: { width: 390, height: 850 } });
@@ -89,7 +98,7 @@ const killSrv = () => { try { if (srv) srv.kill(); } catch (e) {} };
   await day(page, 'legs'); f = await flow(page);
   ok('T3: Legs headings in order', JSON.stringify(f.filter(x => x[0] === '#')) === '["#Squat Movements","#Quads","#Hamstrings","#Hips","#Calves"]', JSON.stringify(f));
   ok('T3: Minto opens on Hack Squat as the first squat movement', f[1] === 'Hack Squat', JSON.stringify(f.slice(0, 3)));
-  await page.click('.exhead:has(.exname:text-is("Hack Squat"))');
+  await openEx(page, 'Hack Squat');
   ok('T3: Minto dropdown offers Hack Squat then Leg Press', JSON.stringify(await page.$$eval('#msel option', o => o.map(x => x.textContent.replace(/\s*\(.*$/, '')))) === '["Hack Squat","Leg Press"]', JSON.stringify(await page.$$eval('#msel option', o => o.map(x => x.textContent))));
   await reload(page, 'montpetit'); await day(page, 'legs'); f = await flow(page);
   ok('T3: Montpetit shows Leg Press, not Hack Squat', f.includes('Leg Press') && !f.includes('Hack Squat'), JSON.stringify(f.slice(0, 3)));
@@ -105,13 +114,13 @@ const killSrv = () => { try { if (srv) srv.kill(); } catch (e) {} };
   await day(page, 'pull');
   await page.click('#addBtn, button:has-text("Add exercise")');
   await page.fill('#cname', 'Test Pull Over');
-  ok('F1: the form has a Muscle dropdown with this day\'s muscles', JSON.stringify(await page.$$eval('#cmuscle option', o => o.map(x => x.textContent))) === '["None","Back","Rear Delts","Biceps","Forearms"]');
-  await page.selectOption('#cmuscle', 'Back');
+  ok('F1: the form has a Muscle dropdown with this day\'s muscles', JSON.stringify(await page.$$eval('#cmuscle option', o => o.map(x => x.textContent))) === '["None","Lats","Rows","Rear Delts","Biceps","Forearms"]');
+  await page.selectOption('#cmuscle', 'Rear Delts');
   await page.click('.cform .save');
   await settle(page);
   f = await flow(page);
-  ok('F1: new exercise sits at the end of the Back block', f.indexOf('Test Pull Over') > f.indexOf('#Back') && f.indexOf('Test Pull Over') < f.indexOf('#Rear Delts'), JSON.stringify(f));
-  ok('F1: muscle saved on the exercise', Object.values((await store(page)).custom).some(d => d.name === 'Test Pull Over' && d.muscle === 'Back'));
+  ok('F1: new exercise sits at the end of the Rear Delts block', f.indexOf('Test Pull Over') > f.indexOf('#Rear Delts') && f.indexOf('Test Pull Over') < f.indexOf('#Biceps'), JSON.stringify(f));
+  ok('F1: muscle saved on the exercise', Object.values((await store(page)).custom).some(d => d.name === 'Test Pull Over' && d.muscle === 'Rear Delts'));
 
   // ---- a new exercise with no muscle goes to the end under Other ----
   await page.click('button:has-text("Add exercise")');
